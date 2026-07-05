@@ -6,7 +6,7 @@ package openfl.display3D._internal;
  *
  * @author George Corney (https://github.com/haxiomic/haxe-glsl-parser)
  *
- * Scan and read ahead technique
+ * Single pass scanner, each token is recognized from its first characters and then read to its end
  */
 @:noDebug
 class GLSLTokenizer
@@ -15,447 +15,239 @@ class GLSLTokenizer
 	@:noCompletion
 	static public var verbose:Bool = false;
 
-	static var onWarn:String->Void;
-	static var onError:String->Void;
-
-	// state machine data
-	static var tokens:Array<Token>;
-
-	static var i:Int; // scan position
-	static var last_i:Int;
-	static var line:Int; // scan position line & col
-	static var col:Int;
-	static var lineStart:Int; // current token's starting line & col
-	static var colStart:Int;
-	static var mode:ScanMode;
-	static var bufStart:Int;
-
-	static var buf(get, never):String;
-
-	static inline function get_buf():String
-		return source.substring(bufStart, i);
-
-	static var userDefinedTypes:Array<String>;
-
-	static var source:String;
-
-	static public function tokenize(source:String, ?onWarn:String->Void, ?onError:String->Void):Array<Token>
+	static public function tokenize(source:String, ?onWarn:String->Void, ?onError:String->Void, ignoreSkippable:Bool = false):Array<Token>
 	{
-		GLSLTokenizer.source = source;
-		GLSLTokenizer.onWarn = onWarn;
-		GLSLTokenizer.onError = onError;
-
-		// init
-		tokens = [];
-		i = 0;
-		last_i = 0;
-		line = 1;
-		col = 1;
-		userDefinedTypes = [];
 		warnings = [];
 
-		mode = UNDETERMINED;
+		final tokens:Array<Token> = [];
+		final length = source.length;
 
-		var lastMode:ScanMode;
-		while (i < source.length || mode != UNDETERMINED)
+		var i = 0; // pos
+		var line = 1; // line & col
+		var col = 1;
+		var previous:TokenType = null; // skipped tokens
+
+		while (i < length)
 		{
-			lastMode = mode;
+			final start = i;
+			final ch = StringTools.fastCodeAt(source, i);
+			final next = codeAt(source, i + 1, length);
 
-			// handle mode
-			switch (mode)
+			var type:TokenType = null;
+			var multiline = false;
+
+			// check for comments
+			if (ch == "/".code && next == "*".code)
 			{
-				case UNDETERMINED:
-					determineMode();
-				case PREPROCESSOR_DIRECTIVE:
-					preprocessorMode();
-				case BLOCK_COMMENT:
-					blockCommentMode();
-				case LINE_COMMENT:
-					lineCommentMode();
-				case WHITESPACE:
-					whitespaceMode();
-				case OPERATOR:
-					operatorMode();
-				case LITERAL:
-					literalMode();
+				i++;
+				while (i + 1 < length
+					&& !(StringTools.fastCodeAt(source, i) == "*".code && StringTools.fastCodeAt(source, i + 1) == "/".code))
+					i++;
 
-				case FLOATING_CONSTANT:
-					floatingConstantMode();
-				case FRACTIONAL_CONSTANT:
-					fractionalConstantMode();
-				case EXPONENT_PART:
-					exponentPartMode();
+				if (i + 1 >= length)
+				{
+					for (j in start...length)
+					{
+						if (StringTools.fastCodeAt(source, j) == "\n".code)
+						{
+							line++;
+							col = 1;
+						}
+						else
+						{
+							col++;
+						}
+					}
 
-				case HEX_CONSTANT, OCTAL_CONSTANT, DECIMAL_CONSTANT:
-					integerConstantMode();
-				default:
-					error('unhandled mode ' + Std.string(mode));
+					error('unclosed mode BLOCK_COMMENT', line, col, onError);
+					break;
+				}
+
+				i += 2;
+				type = BLOCK_COMMENT;
+				multiline = true;
+			}
+			else if (ch == "/".code && next == "/".code)
+			{
+				i += 2;
+				while (i < length && StringTools.fastCodeAt(source, i) != "\n".code)
+					i++;
+
+				type = LINE_COMMENT;
+			}
+			else if (ch == "#".code && isLineStart(source, i))
+			{
+				i++;
+				while (i < length
+					&& !(StringTools.fastCodeAt(source, i) == "\n".code && StringTools.fastCodeAt(source, i - 1) != "\\".code))
+					i++;
+
+				type = PREPROCESSOR_DIRECTIVE;
+				multiline = true;
+			}
+			else if (isSpace(ch))
+			{
+				// ignore whitespace
+				i++;
+				while (i < length && isSpace(StringTools.fastCodeAt(source, i)))
+					i++;
+
+				type = WHITESPACE;
+				multiline = true;
+			}
+			else if (isAlpha(ch))
+			{
+				i++;
+				while (i < length && isAlphaNum(StringTools.fastCodeAt(source, i)))
+					i++;
+			}
+			else
+			{
+				i = floatEnd(source, i, length);
+
+				if (i != start)
+				{
+					type = FLOATCONSTANT;
+				}
+				else if (isOperator(ch))
+				{
+					i += operatorLength(ch, next, codeAt(source, i + 2, length));
+				}
+				else if (ch == "0".code && (next == "x".code || next == "X".code) && isHex(codeAt(source, i + 2, length)))
+				{
+					i += 3;
+					while (i < length && isHex(StringTools.fastCodeAt(source, i)))
+						i++;
+
+					type = INTCONSTANT;
+				}
+				else if (ch == "0".code && isOctal(next))
+				{
+					i += 2;
+					while (i < length && isOctal(StringTools.fastCodeAt(source, i)))
+						i++;
+
+					type = INTCONSTANT;
+				}
+				else if (isDigit(ch))
+				{
+					i++;
+					while (i < length && isDigit(StringTools.fastCodeAt(source, i)))
+						i++;
+
+					type = INTCONSTANT;
+				}
+				else
+				{
+					warn('unrecognized token ' + source.charAt(i), line, col, onWarn);
+
+					i++;
+					col++;
+					continue;
+				}
 			}
 
-			if (mode == lastMode && i == last_i)
-			{ // entered infinite loop
-				error('unclosed mode $mode');
-				break;
+			final lineStart = line;
+			final colStart = col;
+
+			if (multiline)
+			{
+				for (j in start...i)
+				{
+					if (StringTools.fastCodeAt(source, j) == "\n".code)
+					{
+						line++;
+						col = 1;
+					}
+					else
+					{
+						col++;
+					}
+				}
 			}
+			else
+			{
+				col += i - start;
+			}
+
+			if (ignoreSkippable && (type == WHITESPACE || type == BLOCK_COMMENT || type == LINE_COMMENT))
+			{
+				previous = type;
+				continue;
+			}
+
+			final data = source.substring(start, i);
+
+			if (type == null)
+			{
+				if (isAlpha(ch))
+				{
+					// in order of priority
+					// check if it's a keyword
+					type = keywordMap.get(data);
+					// check if it's a field selection
+					if (type == null && previous == DOT) type = FIELD_SELECTION;
+					// otherwise it must be an identifier
+					if (type == null) type = IDENTIFIER;
+					// it may be a TYPE_NAME, but this is handled in a later pass
+				}
+				else
+				{
+					type = operatorMap.get(data);
+				}
+			}
+
+			if (verbose) trace('building token $type ($data)');
+
+			tokens.push(new Token(type, data, start, lineStart, colStart));
+			previous = type;
+
+			if (type == RESERVED_KEYWORD) warn('using reserved keyword $data', line, col, onWarn);
 		}
 
 		return tokens;
 	}
 
-	static inline function isStart(m:ScanMode):Bool
-		return startLen(m) != -1;
-
-	static function tryMode(m:ScanMode):Bool
-	{
-		var n = startLen(m);
-		if (n != -1)
-		{
-			mode = m;
-			advance(n);
-			return true;
-		}
-		return false;
-	}
-
-	static function advance(n:Int = 1)
-	{
-		last_i = i;
-
-		while (n-- > 0 && i < source.length)
-		{
-			i++;
-		}
-
-		// track new lines between last_i and i
-		for (j in last_i...i)
-		{
-			if (StringTools.fastCodeAt(source, j) == "\n".code)
-			{
-				line++;
-				col = 1;
-			}
-			else
-			{
-				col++;
-			}
-		}
-	}
-
-	// Mode Functions
-	static function determineMode()
-	{
-		bufStart = i; // flush buffer
-		lineStart = line;
-		colStart = col;
-
-		if (tryMode(BLOCK_COMMENT)) return;
-		if (tryMode(LINE_COMMENT)) return;
-		if (tryMode(PREPROCESSOR_DIRECTIVE)) return;
-		if (tryMode(WHITESPACE)) return;
-		if (tryMode(LITERAL)) return;
-
-		// FRACTIONAL_CONSTANT
-		if (tryMode(FLOATING_CONSTANT)) return;
-
-		if (tryMode(OPERATOR)) return;
-
-		// INTEGER_CONSTANT
-		if (tryMode(HEX_CONSTANT)) return;
-		if (tryMode(OCTAL_CONSTANT)) return;
-		if (tryMode(DECIMAL_CONSTANT)) return;
-
-		warn('unrecognized token ' + c(i));
-		mode = UNDETERMINED;
-		advance();
-		return;
-	}
-
-	static function preprocessorMode()
-	{
-		if (isEnd(mode))
-		{
-			buildToken(TokenType.PREPROCESSOR_DIRECTIVE);
-			mode = UNDETERMINED;
-			return;
-		}
-		advance();
-	}
-
-	static function blockCommentMode()
-	{
-		if (isEnd(mode))
-		{
-			buildToken(TokenType.BLOCK_COMMENT);
-			mode = UNDETERMINED;
-			return;
-		}
-		advance();
-	}
-
-	static function lineCommentMode()
-	{
-		if (isEnd(mode))
-		{
-			buildToken(TokenType.LINE_COMMENT);
-			mode = UNDETERMINED;
-			return;
-		}
-		advance();
-	}
-
-	static function whitespaceMode()
-	{
-		if (isEnd(mode))
-		{
-			buildToken(TokenType.WHITESPACE);
-			mode = UNDETERMINED;
-			return;
-		}
-		advance();
-	}
-
-	static function operatorMode()
-	{
-		if (isEnd(mode))
-		{
-			buildToken(operatorMap.get(buf));
-			mode = UNDETERMINED;
-			return;
-		}
-		advance();
-	}
-
-	static function literalMode()
-	{
-		if (isEnd(mode))
-		{
-			var data = buf;
-			var tt:TokenType = null;
-			// in order of priority
-			// check if it's a keyword
-			tt = keywordMap.get(data);
-			// check if it's a field selection
-			if (tt == null && previousTokenType() == DOT) tt = FIELD_SELECTION;
-			// otherwise it must be an identifier
-			if (tt == null) tt = IDENTIFIER;
-			// it may be a TYPE_NAME, but this is handled in a later pass
-
-			buildToken(tt, data);
-			mode = UNDETERMINED;
-			return;
-		}
-		advance();
-	}
-
-	static var floatMode = 0; // 0 (unset), 1 (mode 1), 2 (mode 2), 3 (complete)
-
-	static function floatingConstantMode()
-	{
-		switch (floatMode)
-		{
-			case 0:
-				if (tryMode(FRACTIONAL_CONSTANT))
-				{
-					floatMode = 1;
-					return;
-				}
-				// collect leading digits
-				var j = i;
-				while (isDigitAt(i))
-					advance();
-				if (i > j)
-				{
-					floatMode = 2;
-					return;
-				}
-				error('error parsing float, could not determine floatMode');
-			case 1:
-				floatMode = 3;
-				if (tryMode(EXPONENT_PART)) return;
-			case 2:
-				if (tryMode(EXPONENT_PART))
-				{
-					floatMode = 3;
-					return;
-				}
-				else
-				{
-					error('float in floatMode 2 must have exponent part - none found');
-				}
-		}
-
-		if (isEnd(mode))
-		{
-			buildToken(TokenType.FLOATCONSTANT);
-			mode = UNDETERMINED;
-			floatMode = 0;
-			return;
-		}
-
-		error('error parsing float');
-	}
-
-	static function fractionalConstantMode()
-	{
-		if (isEnd(mode))
-		{
-			mode = FLOATING_CONSTANT;
-			return;
-		}
-		advance();
-	}
-
-	static function exponentPartMode()
-	{
-		if (isEnd(mode))
-		{
-			mode = FLOATING_CONSTANT;
-			return;
-		}
-		advance();
-	}
-
-	static function integerConstantMode()
-	{
-		if (isEnd(mode))
-		{
-			buildToken(TokenType.INTCONSTANT);
-			mode = UNDETERMINED;
-			return;
-		}
-		advance();
-	}
-
-	// end mode functions
-
-	static function buildToken(type:TokenType, ?data:String)
-	{
-		if (type == null) error('cannot have null token type');
-
-		if (data == null) data = buf;
-
-		if (data == '') error('cannot have empty token data');
-		var token:Token = {
-			type: type,
-			data: data,
-			line: lineStart,
-			column: colStart,
-			position: bufStart
-		}
-		if (verbose) trace('building token $type ($data)');
-		tokens.push(token);
-		if (type == RESERVED_KEYWORD) warn('using reserved keyword $data');
-	}
-
-	// Utils
-	static inline function c(j:Int)
-	{
-		return source.charAt(j);
-	}
-
-	static function previousToken(n:Int = 0, ignoreSkippable:Bool = false)
-	{
-		if (!ignoreSkippable) return tokens[-n + tokens.length - 1];
-		else
-		{
-			var t:Token = null, i = 0;
-			while (n >= 0 && i < tokens.length)
-			{
-				t = tokens[-i + tokens.length - 1];
-				if (skippableTypes.indexOf(t.type) == -1) n--;
-				i++;
-			}
-			return t;
-		}
-	}
-
-	static function previousTokenType(n:Int = 0, ?ignoreSkippable:Bool):TokenType
-	{
-		var pt = previousToken(n, ignoreSkippable);
-		return pt != null ? pt.type : null;
-	}
-
 	// Error Reporting
-	static function warn(msg)
+	static function warn(msg:String, line:Int, col:Int, onWarn:String->Void)
 	{
 		if (onWarn != null) onWarn(msg);
 		else
 			warnings.push('Tokenizer Warning: $msg, line $line, column $col');
 	}
 
-	static function error(msg)
+	static function error(msg:String, line:Int, col:Int, onError:String->Void)
 	{
 		if (onError != null) onError(msg);
 		else
 			throw 'Tokenizer Error: $msg, line $line, column $col';
 	}
 
-	/*  -------- Tokenizer Data -------- */
-	/*
-		--- Mode Conditions ---
-		format: MODE_NAME open_conditions, ...		close_conditions, ...
-		the order of modes is important
-		-----------------------
+	// helpers
+	static inline function codeAt(source:String, j:Int, length:Int):Int
+		return j < length ? StringTools.fastCodeAt(source, j) : -1;
 
-		BLOCK_COMMENT; /*   *\/
-		LINE_COMMENT;  //   [^\\]\n,
-
-		PREPROCESSOR_DIRECTIVE;  #    [^\\]\n
-		WHITESPACE;    \s   ^\s
-
-		OPERATOR;      operatorRegex && anyOperator search
-		LITERAL;       \w               ^[\w\d]
-
-		INTEGER_CONSTANT: OCTAL_CONSTANT | DECIMAL_CONSTANT | HEX_CONSTANT
-		OCTAL_CONSTANT;     0octalRegex     ^octalRegex
-		DECIMAL_CONSTANT;   [0-9]           ^\d
-		HEX_CONSTANT;       0[xX]hexRegex   ^hexRegex
-
-		FLOATING_CONSTANT: FRACTIONAL_CONSTANT EXPONENT_PART? | \d+ EXPONENT_PART
-		FRACTIONAL_CONSTANT; \d+\.              ^\d
-							 \.\d               ^\d
-		EXPONENT_PART;       [eE][+-]?\d        ^\d
-	 */
-	static inline function codeAt(j:Int):Int
-		return (j >= 0 && j < source.length) ? StringTools.fastCodeAt(source, j) : -1;
-
-	static inline function isSpaceAt(j:Int):Bool
-	{
-		final ch = codeAt(j);
+	static inline function isSpace(ch:Int):Bool
 		return ch == 32 || ch == 9 || ch == 10 || ch == 13 || ch == 11 || ch == 12;
-	}
 
-	static inline function isDigitAt(j:Int):Bool
-	{
-		final ch = codeAt(j);
+	static inline function isDigit(ch:Int):Bool
 		return ch >= "0".code && ch <= "9".code;
-	}
 
-	static inline function isOctalAt(j:Int):Bool
-	{
-		final ch = codeAt(j);
+	static inline function isOctal(ch:Int):Bool
 		return ch >= "0".code && ch <= "7".code;
-	}
 
-	static inline function isHexAt(j:Int):Bool
-	{
-		final ch = codeAt(j);
+	static inline function isHex(ch:Int):Bool
 		return (ch >= "0".code && ch <= "9".code) || (ch >= "a".code && ch <= "f".code) || (ch >= "A".code && ch <= "F".code);
-	}
 
-	static inline function isAlphaAt(j:Int):Bool
-	{
-		final ch = codeAt(j);
+	static inline function isAlpha(ch:Int):Bool
 		return (ch >= "a".code && ch <= "z".code) || (ch >= "A".code && ch <= "Z".code) || ch == "_".code;
-	}
 
-	static inline function isAlphaNumAt(j:Int):Bool
-		return isAlphaAt(j) || isDigitAt(j);
+	static inline function isAlphaNum(ch:Int):Bool
+		return isAlpha(ch) || isDigit(ch);
 
-	// single character patterns
-	static inline function isOperatorAt(j:Int):Bool
+	static inline function isOperator(ch:Int):Bool
 	{
-		return switch (codeAt(j))
+		return switch (ch)
 		{
 			case "&".code, "<".code, "=".code, ">".code, "|".code, "*".code, "?".code, "!".code, "+".code, "%".code, "(".code, ")".code, "{".code, "}".code,
 				".".code, "~".code, ":".code, ",".code, ";".code, "/".code, "-".code, "^".code, "[".code, "]".code:
@@ -465,76 +257,87 @@ class GLSLTokenizer
 		}
 	}
 
-	// mode conditions
-	// returns either the length of the matched start string (starting from i) or null for invalid starting point
-	static function startLen(m:ScanMode):Int
+	// a preprocessor directives # can only be proceeded with whitespace within its line
+	static function isLineStart(source:String, i:Int):Bool
 	{
-		return switch (m)
+		var j = i - 1;
+
+		while (j >= 0)
 		{
-			case BLOCK_COMMENT: (codeAt(i) == "/".code && codeAt(i + 1) == "*".code) ? 2 : -1;
-			case LINE_COMMENT: (codeAt(i) == "/".code && codeAt(i + 1) == "/".code) ? 2 : -1;
-			case PREPROCESSOR_DIRECTIVE:
-				// a preprocessor directives # can only be proceeded with whitespace within its line
-				if (codeAt(i) == "#".code)
-				{
-					var j = i - 1;
-					while (codeAt(j) != "\n".code && codeAt(j) != -1)
-					{
-						if (!isSpaceAt(j)) return -1; // non-whitespace character found between # and line start
-						j--;
-					}
-					return 1;
-				}
-					-1;
-			case WHITESPACE: isSpaceAt(i) ? 1 : -1;
-			case OPERATOR: isOperatorAt(i) ? 1 : -1;
-			case LITERAL: isAlphaAt(i) ? 1 : -1;
-			case HEX_CONSTANT: (codeAt(i) == "0".code
-					&& (codeAt(i + 1) == "x".code || codeAt(i + 1) == "X".code)
-					&& isHexAt(i + 2)) ? 3 : -1;
-			case OCTAL_CONSTANT: (codeAt(i) == "0".code && isOctalAt(i + 1)) ? 2 : -1;
-			case DECIMAL_CONSTANT: isDigitAt(i) ? 1 : -1;
-			case FLOATING_CONSTANT:
-				// first mode: FRACTIONAL_CONSTANT EXPONENT_PART?
-				if (isStart(FRACTIONAL_CONSTANT)) return 0;
-				// second mode: \d+ EXPONENT_PART
-				var j = i;
-				while (isDigitAt(j))
-					j++; // match sequence of digits
-				var _i = i;
-				i = j; // temporary move i to j to test start
-				var exponentFollows = isStart(EXPONENT_PART);
-				i = _i; // return i to original place
-				(j > i && exponentFollows) ? 0 : -1;
-			case FRACTIONAL_CONSTANT:
-				var j = i;
-				while (isDigitAt(j))
-					j++;
-				if (j > i && codeAt(j) == ".".code) return ++j - i; // \d+\.
-				(codeAt(i) == ".".code && isDigitAt(i + 1)) ? 2 : -1; // \.\d
-			case EXPONENT_PART:
-				if (codeAt(i) != "e".code && codeAt(i) != "E".code) return -1;
-				final signed = codeAt(i + 1) == "+".code || codeAt(i + 1) == "-".code;
-				isDigitAt(signed ? i + 2 : i + 1) ? (signed ? 3 : 2) : -1;
-			default: -1;
+			final ch = StringTools.fastCodeAt(source, j);
+			if (ch == "\n".code) break;
+			if (!isSpace(ch)) return false; // non-whitespace character found between # and line start
+			j--;
+		}
+
+		return true;
+	}
+
+	static function operatorLength(ch:Int, next:Int, afterNext:Int):Int
+	{
+		final assign = next == "=".code;
+		final twice = next == ch;
+
+		return switch (ch)
+		{
+			case "<".code, ">".code:
+				twice ? (afterNext == "=".code ? 3 : 2) : (assign ? 2 : 1);
+			case "+".code, "-".code, "&".code, "|".code, "^".code:
+				(twice || assign) ? 2 : 1;
+			case "=".code, "!".code, "*".code, "/".code, "%".code:
+				assign ? 2 : 1;
+			default:
+				1;
 		}
 	}
 
-	static function isEnd(m:ScanMode):Bool
+	static function floatEnd(source:String, i:Int, length:Int):Int
 	{
-		return switch (m)
+		var j = i;
+		while (j < length && isDigit(StringTools.fastCodeAt(source, j)))
+			j++;
+
+		var fractional = false;
+
+		if (j > i && codeAt(source, j, length) == ".".code)
 		{
-			case BLOCK_COMMENT: codeAt(i - 2) == "*".code && codeAt(i - 1) == "/".code;
-			case LINE_COMMENT: codeAt(i) == "\n".code || codeAt(i) == -1;
-			case PREPROCESSOR_DIRECTIVE: (codeAt(i) == "\n".code && codeAt(i - 1) != "\\".code) || codeAt(i) == -1;
-			case WHITESPACE: !isSpaceAt(i);
-			case OPERATOR: codeAt(i) == -1 || !operatorMap.exists(source.substring(bufStart, i + 1));
-			case LITERAL: !isAlphaNumAt(i);
-			case HEX_CONSTANT: !isHexAt(i);
-			case OCTAL_CONSTANT: !isOctalAt(i);
-			case DECIMAL_CONSTANT, FLOATING_CONSTANT, FRACTIONAL_CONSTANT, EXPONENT_PART: !isDigitAt(i);
-			default: false;
+			j++;
+			fractional = true;
 		}
+		else if (j == i && codeAt(source, i, length) == ".".code && isDigit(codeAt(source, i + 1, length)))
+		{
+			j = i + 2;
+			fractional = true;
+		}
+
+		if (fractional)
+		{
+			while (j < length && isDigit(StringTools.fastCodeAt(source, j)))
+				j++;
+		}
+		else if (j == i)
+		{
+			return i;
+		}
+
+		final exponent = codeAt(source, j, length);
+
+		if (exponent == "e".code || exponent == "E".code)
+		{
+			final sign = codeAt(source, j + 1, length);
+			final signed = sign == "+".code || sign == "-".code;
+
+			if (isDigit(codeAt(source, signed ? j + 2 : j + 1, length)))
+			{
+				j += signed ? 3 : 2;
+				while (j < length && isDigit(StringTools.fastCodeAt(source, j)))
+					j++;
+
+				return j;
+			}
+		}
+
+		return fractional ? j : i;
 	}
 
 	static var operatorMap:Map<String, TokenType> = [
@@ -678,13 +481,23 @@ class GLSLTokenizer
 	static public var skippableTypes(default, null):Array<TokenType> = [WHITESPACE, BLOCK_COMMENT, LINE_COMMENT];
 }
 
-typedef Token =
+@:noDebug
+final class Token
 {
-	var type:TokenType;
-	var data:String;
-	@:optional var position:Int;
-	@:optional var line:Int;
-	@:optional var column:Int;
+	public var type:TokenType;
+	public var data:String;
+	public var position:Int;
+	public var line:Int;
+	public var column:Int;
+
+	public function new(type:TokenType, data:String, position:Int, line:Int, column:Int)
+	{
+		this.type = type;
+		this.data = data;
+		this.position = position;
+		this.line = line;
+		this.column = column;
+	}
 }
 
 enum TokenType
@@ -798,26 +611,4 @@ enum TokenType
 	LINE_COMMENT; // (non-spec)
 	PREPROCESSOR_DIRECTIVE; // (non-spec)
 	RESERVED_KEYWORD; // (non-spec)
-}
-
-private enum ScanMode
-{
-	UNDETERMINED;
-
-	// non-spec
-	BLOCK_COMMENT;
-	LINE_COMMENT;
-	PREPROCESSOR_DIRECTIVE;
-	WHITESPACE;
-
-	// token classes
-	OPERATOR;
-	LITERAL;
-	INTEGER_CONSTANT;
-	DECIMAL_CONSTANT;
-	HEX_CONSTANT;
-	OCTAL_CONSTANT;
-	FLOATING_CONSTANT;
-	FRACTIONAL_CONSTANT;
-	EXPONENT_PART;
 }
