@@ -114,6 +114,8 @@ class GLSL3Converter
 	var remappedMacros:Map<String, Bool> = new Map<String, Bool>();
 	var fragColorUsed:Bool = false;
 	var fragDataCount:Int = 0;
+	var tokenizedSource:Null<String> = null;
+	var tokenizedTokens:Array<Token> = [];
 
 	public function new() {}
 
@@ -435,24 +437,19 @@ class GLSL3Converter
 
 	function tokenize(source:String):Array<Token>
 	{
-		final tokens:Array<Token> = [];
-
-		for (token in GLSLTokenizer.tokenize(source))
+		// re-use the token if it is unchanged
+		if (tokenizedSource != source)
 		{
-			switch (token.type)
-			{
-				case WHITESPACE, LINE_COMMENT, BLOCK_COMMENT:
-				default:
-					tokens.push(token);
-			}
+			tokenizedTokens = GLSLTokenizer.tokenize(source, null, null, true);
+			tokenizedSource = source;
 		}
 
-		return tokens;
+		return tokenizedTokens;
 	}
 
 	inline function tokenStart(token:Token):Int
 	{
-		return token.position == null ? 0 : (token.position : Int);
+		return token.position;
 	}
 
 	inline function tokenEnd(token:Token):Int
@@ -487,11 +484,4 @@ class GLSL3Converter
 
 		return results.toString();
 	}
-}
-
-typedef SourceEdit =
-{
-	var start:Int;
-	var end:Int;
-	var text:String;
 }

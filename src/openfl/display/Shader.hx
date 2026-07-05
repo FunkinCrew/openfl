@@ -1,10 +1,17 @@
 package openfl.display;
 
-import lime.graphics.opengl.GLProgram;
+import lime.graphics.bgfx.BGFXProgram;
+import lime.graphics.bgfx.BGFXShader;
+import lime.graphics.bgfx.BGFXUniform;
+import lime.graphics.bgfx.BGFXUniformInfo;
+import lime.graphics.bgfx.BGFXUniformType;
 import lime.graphics.opengl.GLShader;
 import lime.utils.Float32Array;
 import lime.utils.Log;
 import openfl.Lib;
+import openfl.display3D.Context3DMipFilter;
+import openfl.display3D.Context3DTextureFilter;
+import openfl.display3D.Context3DWrapMode;
 import openfl.display._internal.ShaderBuffer;
 import openfl.display3D.Context3D;
 import openfl.display3D.Context3DMipFilter;
@@ -187,11 +194,11 @@ class Shader
 	public var glFragmentSource(get, set):String;
 
 	/**
-		The compiled GLProgram if available.
+		The compiled shader program if available.
 
 		This property is not available on the Flash target.
 	**/
-	public var glProgram(default, null):GLProgram;
+	public var shaderProgram(get, never):Dynamic;
 
 	/**
 		The default GLSL vertex header, before being applied to the vertex source.
@@ -299,6 +306,9 @@ class Shader
 	@:noCompletion private var __texture:ShaderInput<BitmapData>;
 	@:noCompletion private var __textureSize:ShaderParameter<Float>;
 	@:noCompletion private var __fieldList:Array<String> = null;
+	@:noCompletion private var __processOnly:Bool = false;
+	@:noCompletion private var __processedFragmentSource:String = '';
+	@:noCompletion private var __processedVertexSource:String = '';
 
 	/**
 		Creates a new Shader instance.
@@ -415,39 +425,6 @@ class Shader
 			Log.debug('Info compiling $typeName shader $message');
 	}
 
-	@:noCompletion private function __createGLProgram(vertexSource:String, fragmentSource:String):GLProgram
-	{
-		var gl = __context.gl;
-
-		var vertexShader = __createGLShader(vertexSource, gl.VERTEX_SHADER);
-		var fragmentShader = __createGLShader(fragmentSource, gl.FRAGMENT_SHADER);
-
-		var program = gl.createProgram();
-
-		// Fix support for drivers that don't draw if attribute 0 is disabled
-		for (param in __paramFloat)
-		{
-			if (param.name.indexOf("Position") > -1 && StringTools.startsWith(param.name, "openfl_"))
-			{
-				gl.bindAttribLocation(program, 0, param.name);
-				break;
-			}
-		}
-
-		gl.attachShader(program, vertexShader);
-		gl.attachShader(program, fragmentShader);
-		gl.linkProgram(program);
-
-		if (gl.getProgramParameter(program, gl.LINK_STATUS) == 0)
-		{
-			var message = "Unable to initialize the shader program";
-			message += "\n" + gl.getProgramInfoLog(program);
-			Log.error(message);
-		}
-
-		return program;
-	}
-
 	@:noCompletion private function __disable():Void
 	{
 		if (program != null)
@@ -458,37 +435,40 @@ class Shader
 
 	@:noCompletion private function __disableGL():Void
 	{
-		var gl = __context.gl;
-
-		var textureCount = 0;
-
-		for (input in __inputBitmapData)
+		if (__context.isOpenGL)
 		{
-			input.__disableGL(__context, textureCount);
-			textureCount++;
-			if (textureCount == gl.MAX_TEXTURE_IMAGE_UNITS) break;
-		}
+			var gl = __context.gl;
 
-		for (parameter in __paramBool)
-		{
-			parameter.__disableGL(__context);
-		}
+			var textureCount = 0;
 
-		for (parameter in __paramFloat)
-		{
-			parameter.__disableGL(__context);
-		}
+			for (input in __inputBitmapData)
+			{
+				input.__disableGL(__context, textureCount);
+				textureCount++;
+				if (textureCount == gl.MAX_TEXTURE_IMAGE_UNITS) break;
+			}
 
-		for (parameter in __paramInt)
-		{
-			parameter.__disableGL(__context);
-		}
+			for (parameter in __paramBool)
+			{
+				parameter.__disableGL(__context);
+			}
 
-		__context.__bindGLArrayBuffer(null);
+			for (parameter in __paramFloat)
+			{
+				parameter.__disableGL(__context);
+			}
 
-		if (__context.__context.type == OPENGL)
-		{
-			gl.disable(gl.TEXTURE_2D);
+			for (parameter in __paramInt)
+			{
+				parameter.__disableGL(__context);
+			}
+
+			__context.__bindGLArrayBuffer(null);
+
+			if (__context.__context.type == OPENGL)
+			{
+				gl.disable(gl.TEXTURE_2D);
+			}
 		}
 	}
 
@@ -504,19 +484,22 @@ class Shader
 
 	@:noCompletion private function __enableGL():Void
 	{
-		var textureCount = 0;
-
-		var gl = __context.gl;
-
-		for (input in __inputBitmapData)
+		if (__context.isOpenGL)
 		{
-			gl.uniform1i(input.index, textureCount);
-			textureCount++;
-		}
+			var textureCount = 0;
 
-		if (__context.__context.type == OPENGL && textureCount > 0)
-		{
-			gl.enable(gl.TEXTURE_2D);
+			var gl = __context.gl;
+
+			for (input in __inputBitmapData)
+			{
+				gl.uniform1i(input.index, textureCount);
+				textureCount++;
+			}
+
+			if (__context.__context.type == OPENGL && textureCount > 0)
+			{
+				gl.enable(gl.TEXTURE_2D);
+			}
 		}
 	}
 
@@ -640,7 +623,7 @@ class Shader
 			extensions += "#extension " + ext.name + " : " + ext.behavior + "\n";
 		}
 
-		var standardDerivativesSupported = OpenGLRenderer.__standardDerivativesSupported && isFragment;
+		var standardDerivativesSupported = Context3DRenderer.__standardDerivativesSupported && isFragment;
 
 		if (standardDerivativesSupported && !gles3)
 		{
@@ -682,6 +665,9 @@ class Shader
 				#endif" : "precision lowp float;")
 			+ "
 				#endif
+				#ifndef mul
+				#define mul(a, b) ((a) * (b))
+				#endif
 				";
 
 		return prefix;
@@ -689,7 +675,7 @@ class Shader
 
 	@:noCompletion private function __initGL():Void
 	{
-		if (__glSourceDirty || __paramBool == null)
+		if ((__glSourceDirty || __paramBool == null) && !__processOnly)
 		{
 			__glSourceDirty = false;
 			program = null;
@@ -707,19 +693,22 @@ class Shader
 
 		if (__context != null && program == null)
 		{
-			var gl = __context.gl;
+			var vertex:String = '';
+			var fragment:String = '';
 
-			var vertex:String;
-			var fragment:String;
+			if (!__context.isBGFX)
+			{
+				vertex += __buildSourcePrefix(false);
+				fragment += __buildSourcePrefix(true);
+			}
 
-			vertex = __buildSourcePrefix(false) + glVertexSource;
+			__processedVertexSource = vertex += glVertexSource;
 			// do NOT mess with the frag data if the shader has it's own!
-			fragment = __buildSourcePrefix(true)
-				+ (~/gl_FragData\s*\[\s*[0-9]/.match(glFragmentSource) ? glFragmentSource : __applyFragData(glFragmentSource));
+			__processedFragmentSource = fragment += (~/gl_FragData\s*\[\s*[0-9]/.match(glFragmentSource) ? glFragmentSource : __applyFragData(glFragmentSource));
 
 			var id = vertex + fragment;
 
-			if (__context.__programs.exists(id))
+			if (__context.__programs.exists(id) && !__processOnly)
 			{
 				program = __context.__programs.get(id);
 			}
@@ -729,87 +718,132 @@ class Shader
 				{
 					var converter = new GLSL3Converter();
 
-					vertex = converter.convertShaderSource(vertex, true);
-					fragment = converter.convertShaderSource(fragment, false);
+					__processedVertexSource = vertex = converter.convertShaderSource(vertex, true);
+					__processedFragmentSource = fragment = converter.convertShaderSource(fragment, false);
 				}
 
-				program = __context.createProgram(GLSL);
-
-				// TODO
-				// program.uploadSources (vertex, fragment);
-
-				if (Lib.current.stage.__uncaughtErrorEvents.__enabled)
+				if (!__processOnly)
 				{
-					try
-					{
-						program.__glProgram = __createGLProgram(vertex, fragment);
-					}
-					catch (e:Dynamic)
-					{
-						Lib.current.stage.__handleError(e);
+					program = __context.createProgram(GLSL);
 
-						program.__glProgram = null;
+					if (Lib.current.stage.__uncaughtErrorEvents.__enabled)
+					{
+						try
+						{
+							program.uploadSources(vertex, fragment);
+						}
+						catch (e:Dynamic)
+						{
+							Lib.current.stage.__handleError(e);
+						}
 					}
+					else
+						program.uploadSources(vertex, fragment);
+
+					__context.__programs.set(id, program);
 				}
-				else
-					program.__glProgram = __createGLProgram(vertex, fragment);
-
-				__context.__programs.set(id, program);
 			}
+
+			if (__processOnly) return;
 
 			if (program != null)
 			{
-				glProgram = program.__glProgram;
-
-				for (input in __inputBitmapData)
+				if (__context.isOpenGL)
 				{
-					if (input.__isUniform)
+					var gl = __context.gl;
+
+					for (input in __inputBitmapData)
 					{
-						input.index = gl.getUniformLocation(glProgram, input.name);
+						if (input.__isUniform)
+						{
+							input.index = gl.getUniformLocation(shaderProgram, input.name);
+						}
+						else
+						{
+							input.index = gl.getAttribLocation(shaderProgram, input.name);
+						}
 					}
-					else
+
+					for (parameter in __paramBool)
 					{
-						input.index = gl.getAttribLocation(glProgram, input.name);
+						if (parameter.__isUniform)
+						{
+							parameter.index = gl.getUniformLocation(shaderProgram, parameter.name);
+						}
+						else
+						{
+							parameter.index = gl.getAttribLocation(shaderProgram, parameter.name);
+						}
+					}
+
+					for (parameter in __paramFloat)
+					{
+						if (parameter.__isUniform)
+						{
+							parameter.index = gl.getUniformLocation(shaderProgram, parameter.name);
+						}
+						else
+						{
+							parameter.index = gl.getAttribLocation(shaderProgram, parameter.name);
+						}
+					}
+
+					for (parameter in __paramInt)
+					{
+						if (parameter.__isUniform)
+						{
+							parameter.index = gl.getUniformLocation(shaderProgram, parameter.name);
+						}
+						else
+						{
+							parameter.index = gl.getAttribLocation(shaderProgram, parameter.name);
+						}
 					}
 				}
-
-				for (parameter in __paramBool)
+				else if (__context.isBGFX)
 				{
-					if (parameter.__isUniform)
+					for (input in __inputBitmapData)
 					{
-						parameter.index = gl.getUniformLocation(glProgram, parameter.name);
+						var sampler = program.__bgfxSamplers.get(input.name);
+						input.__bgfxSamplerID = (sampler != null && sampler.samplerID != null) ? sampler.samplerID : -1;
 					}
-					else
-					{
-						parameter.index = gl.getAttribLocation(glProgram, parameter.name);
-					}
-				}
 
-				for (parameter in __paramFloat)
-				{
-					if (parameter.__isUniform)
+					for (parameter in __paramBool)
 					{
-						parameter.index = gl.getUniformLocation(glProgram, parameter.name);
+						var uniform = program.__bgfxUniforms.get(parameter.name);
+						if (uniform == null) uniform = program.__bgfxUniforms.get(parameter.name + "_internal");
+						parameter.__bgfxUniform = uniform;
 					}
-					else
-					{
-						parameter.index = gl.getAttribLocation(glProgram, parameter.name);
-					}
-				}
 
-				for (parameter in __paramInt)
-				{
-					if (parameter.__isUniform)
+					for (parameter in __paramFloat)
 					{
-						parameter.index = gl.getUniformLocation(glProgram, parameter.name);
+						var uniform = program.__bgfxUniforms.get(parameter.name);
+						if (uniform == null) uniform = program.__bgfxUniforms.get(parameter.name + "_internal");
+						parameter.__bgfxUniform = uniform;
+
+						var attribIndex = program.__scc.getAttribIndex(parameter.name);
+						if (attribIndex >= 0)
+						{
+							parameter.index = attribIndex;
+							var useArrayUniform = program.__bgfxUniforms.get(parameter.name + "_useArray");
+							if (useArrayUniform != null) parameter.__bgfxUseArrayUniform = useArrayUniform;
+						}
 					}
-					else
+
+					for (parameter in __paramInt)
 					{
-						parameter.index = gl.getAttribLocation(glProgram, parameter.name);
+						var uniform = program.__bgfxUniforms.get(parameter.name);
+						if (uniform == null) uniform = program.__bgfxUniforms.get(parameter.name + "_internal");
+						parameter.__bgfxUniform = uniform;
 					}
 				}
 			}
 		}
+	}
+
+	@:noCompletion private function get_shaderProgram():Dynamic
+	{
+		return program != null ? program.__shaderProgram : null;
 	}
 
 	@:noCompletion private function __processGLData(source:String, storageType:String):Void
@@ -1047,6 +1081,12 @@ class Shader
 
 		for (input in __inputBitmapData)
 		{
+			if (__context.isBGFX)
+			{
+				if (input.__bgfxSamplerID >= 0) input.__updateGL(__context, input.__bgfxSamplerID);
+				continue;
+			}
+
 			input.__updateGL(__context, textureCount);
 			textureCount++;
 		}
@@ -1086,6 +1126,18 @@ class Shader
 
 			if (inputData == null && (input == __blendBitmap || input == __blendBitmapMerge)) inputData = input.input;
 
+			if (__context.isBGFX)
+			{
+				if (input.__bgfxSamplerID >= 0)
+				{
+					if (inputData != null) input.__updateGL(__context, input.__bgfxSamplerID, inputData, inputFilter, inputMipFilter, inputWrap);
+					else
+						__context.setTextureAt(input.__bgfxSamplerID, null);
+				}
+
+				continue;
+			}
+
 			if (inputData != null)
 			{
 				input.__updateGL(__context, textureCount, inputData, inputFilter, inputMipFilter, inputWrap);
@@ -1098,25 +1150,28 @@ class Shader
 			textureCount++;
 		}
 
-		var gl = __context.gl;
-
-		if (shaderBuffer.paramDataLength > 0)
+		if (__context.isOpenGL)
 		{
-			if (shaderBuffer.paramDataBuffer == null)
+			var gl = __context.gl;
+
+			if (shaderBuffer.paramDataLength > 0)
 			{
-				shaderBuffer.paramDataBuffer = gl.createBuffer();
+				if (shaderBuffer.paramDataBuffer == null)
+				{
+					shaderBuffer.paramDataBuffer = gl.createBuffer();
+				}
+
+				// Log.verbose ("bind param data buffer (length: " + shaderBuffer.paramData.length + ") (" + shaderBuffer.paramCount + ")");
+
+				__context.__bindGLArrayBuffer(shaderBuffer.paramDataBuffer);
+				gl.bufferData(gl.ARRAY_BUFFER, shaderBuffer.paramData, gl.DYNAMIC_DRAW);
 			}
+			else
+			{
+				// Log.verbose ("bind buffer null");
 
-			// Log.verbose ("bind param data buffer (length: " + shaderBuffer.paramData.length + ") (" + shaderBuffer.paramCount + ")");
-
-			__context.__bindGLArrayBuffer(shaderBuffer.paramDataBuffer);
-			gl.bufferData(gl.ARRAY_BUFFER, shaderBuffer.paramData, gl.DYNAMIC_DRAW);
-		}
-		else
-		{
-			// Log.verbose ("bind buffer null");
-
-			__context.__bindGLArrayBuffer(null);
+				__context.__bindGLArrayBuffer(null);
+			}
 		}
 
 		var boolIndex = 0;
