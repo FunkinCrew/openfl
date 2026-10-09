@@ -696,11 +696,16 @@ class Shader
 			var vertex:String = '';
 			var fragment:String = '';
 
+			var alpha_epsilon_prefix:String = "#define ALPHA_EPSILON 1e-4\n";
+
 			if (!__context.isBGFX)
 			{
 				vertex += __buildSourcePrefix(false);
 				fragment += __buildSourcePrefix(true);
 			}
+
+			vertex += alpha_epsilon_prefix;
+			fragment += alpha_epsilon_prefix;
 
 			__processedVertexSource = vertex += glVertexSource;
 			// do NOT mess with the frag data if the shader has it's own!
