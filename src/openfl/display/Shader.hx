@@ -20,6 +20,10 @@ import openfl.display3D.Context3DWrapMode;
 import openfl.display3D.Program3D;
 import openfl.utils.ByteArray;
 import openfl.display3D._internal.GLSL3Converter;
+import lime.system.ThreadPool;
+#if target.threaded
+import sys.thread.Mutex;
+#end
 
 /**
 	// TODO: Document GLSL Shaders
@@ -269,6 +273,23 @@ class Shader
 		This property is not available on the Flash target.
 	**/
 	public var program:Program3D;
+
+	#if target.threaded
+	/**
+		Guards the GLSL parsing state (`__inputBitmapData`, `__paramBool`, ...)
+		so shaders can be created and configured from worker threads.
+	**/
+	@:noCompletion private static var __parseLock:Mutex = new Mutex();
+	#end
+
+	/**
+		Uses Lime's `ThreadPool.isMainThread()`, which always returns `true`
+		on targets without threads (e.g. HTML5).
+	**/
+	@:noCompletion private static inline function __isMainThread():Bool
+	{
+		return ThreadPool.isMainThread();
+	}
 
 	@:noCompletion private var __alpha:ShaderParameter<Float>;
 	@:noCompletion private var __bitmap:ShaderInput<BitmapData>;
@@ -675,21 +696,44 @@ class Shader
 
 	@:noCompletion private function __initGL():Void
 	{
-		if ((__glSourceDirty || __paramBool == null) && !__processOnly)
+		#if target.threaded
+		__parseLock.acquire();
+		#end
+
+		try
 		{
-			__glSourceDirty = false;
-			program = null;
+			if ((__glSourceDirty || __paramBool == null) && !__processOnly)
+			{
+				__glSourceDirty = false;
+				program = null;
 
-			__inputBitmapData = new Array();
-			__paramBool = new Array();
-			__paramFloat = new Array();
-			__paramInt = new Array();
+				__inputBitmapData = new Array();
+				__paramBool = new Array();
+				__paramFloat = new Array();
+				__paramInt = new Array();
 
-			__processGLData(glVertexSource, "attribute");
-			__processGLData(glVertexSource, "in");
-			__processGLData(glVertexSource, "uniform");
-			__processGLData(glFragmentSource, "uniform");
+				__processGLData(glVertexSource, "attribute");
+				__processGLData(glVertexSource, "in");
+				__processGLData(glVertexSource, "uniform");
+				__processGLData(glFragmentSource, "uniform");
+			}
 		}
+		catch (e:Dynamic)
+		{
+			#if target.threaded
+			__parseLock.release();
+			#end
+			throw e;
+		}
+
+		#if target.threaded
+		__parseLock.release();
+		#end
+
+		// GL calls are only valid on the thread that owns the context.
+		// Off-thread callers stop here; the first __enable() on the render
+		// thread will finish the job (program == null).
+		if (!__isMainThread()) return;
 
 		if (__context != null && program == null)
 		{
@@ -872,6 +916,9 @@ class Shader
 
 			if (StringTools.startsWith(name, "gl_"))
 			{
+				// Advance past this match, otherwise matchSub finds it again forever.
+				position = regex.matchedPos();
+				lastMatch = position.pos + position.len;
 				continue;
 			}
 
