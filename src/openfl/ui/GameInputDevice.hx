@@ -1,6 +1,7 @@
 package openfl.ui;
 
 import lime.ui.Gamepad;
+import lime.system.PowerInfo;
 import openfl.utils.ByteArray;
 
 @:access(openfl.ui.GameInputControl)
@@ -108,6 +109,14 @@ import openfl.utils.ByteArray;
 		Stops sample caching.
 	**/
 	public function stopCachingSamples():Void {}
+
+	/**
+		Retrives the power info.
+	**/
+	public function getPowerInfo():PowerInfo
+	{
+		return __gamepad != null ? __gamepad.getPowerInfo() : null;
+	}
 
 	/**
 		Start a rumble effect.
