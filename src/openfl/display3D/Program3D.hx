@@ -890,12 +890,12 @@ import openfl.utils.ByteArray;
 		{
 			if (shader == null) continue;
 
-			var uniforms = bgfx.getShaderUniforms(shader);
+			var uniforms:Array<BGFXUniform> = bgfx.getShaderUniforms(shader);
 			if (uniforms == null) continue;
 
 			for (uniform in uniforms)
 			{
-				final info = bgfx.getUniformInfo(uniform);
+				final info:BGFXUniformInfo = bgfx.getUniformInfo(uniform);
 				final data = new BGFXUniformData(uniform, info, __scc.samplersIDs.get(info.name));
 				__bgfxUniforms.set(info.name, data);
 				if (info.type == SAMPLER) __bgfxSamplers.set(info.name, data);

@@ -3,6 +3,7 @@ package openfl.display3D._internal;
 import haxe.crypto.Md5;
 import haxe.io.Bytes;
 import lime.graphics.BGFXRenderContext;
+import lime.graphics.bgfx.BGFXShaderType;
 import lime.system.System;
 import lime.utils.Log;
 #if sys
@@ -64,7 +65,7 @@ class ShaderCache
 		}
 
 		var converted = converter.convertShaderSource(isVertex ? vertexSource : fragmentSource, isVertex);
-		data = bgfx.compileShaderString(isVertex ? VERTEX : FRAGMENT, converted, varyingDef);
+		data = bgfx.compileShaderString(isVertex ? BGFXShaderType.VERTEX : BGFXShaderType.FRAGMENT, converted, varyingDef);
 
 		if (data != null) save(key, data, converter.samplersIDs);
 

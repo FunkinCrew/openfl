@@ -484,7 +484,7 @@ class OpenGLContext3D implements openfl.display3D.IContext3D
 	public function createVideoTexture():VideoTexture
 	{
 		#if (js && html5)
-		return new VideoTexture(this);
+		return new VideoTexture(parent);
 		#else
 		throw new Error("Video textures are not supported on this platform");
 		return null;
