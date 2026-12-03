@@ -1210,11 +1210,13 @@ class Context3DRenderer extends DisplayObjectRenderer
 				else if (__renderTargetTransform != null)
 				{
 					final t = __renderTargetTransform;
-					final scaleY = t.d * scale / backBufferHeight;
-					final offsetY = t.ty * scale / backBufferHeight;
+					final display = __stage != null ? __stage.__displayMatrix : null;
+					final scaleX = display != null ? t.a * display.a : t.a * scale;
+					final scaleY = (display != null ? t.d * display.d : t.d * scale) / backBufferHeight;
+					final offsetX = display != null ? t.tx * display.a + display.tx : t.tx * scale;
+					final offsetY = (display != null ? t.ty * display.d + display.ty : t.ty * scale) / backBufferHeight;
 
-					__setBlendTransform(t.a * scale / backBufferWidth, flipY ? -scaleY : scaleY, t.tx * scale / backBufferWidth, flipY ? 1
-						- offsetY : offsetY);
+					__setBlendTransform(scaleX / backBufferWidth, flipY ? -scaleY : scaleY, offsetX / backBufferWidth, flipY ? 1 - offsetY : offsetY);
 				}
 				else
 				{
