@@ -2436,10 +2436,14 @@ class BitmapData implements IBitmapDrawable
 	**/
 	public static function loadFromBase64(base64:String, type:String):Future<BitmapData>
 	{
+		#if (js && html5)
 		return Image.loadFromBase64(base64, type).then(function(image)
 		{
 			return Future.withValue(BitmapData.fromImage(image));
 		});
+		#else
+		return Future.ofWork(fromBase64.bind(base64, type, false));
+		#end
 	}
 
 	/**
@@ -2457,6 +2461,7 @@ class BitmapData implements IBitmapDrawable
 	**/
 	public static function loadFromBytes(bytes:ByteArray, rawAlpha:ByteArray = null):Future<BitmapData>
 	{
+		#if (js && html5)
 		return Image.loadFromBytes(bytes).then(function(image)
 		{
 			var bitmapData = BitmapData.fromImage(image);
@@ -2468,23 +2473,30 @@ class BitmapData implements IBitmapDrawable
 
 			return Future.withValue(bitmapData);
 		});
+		#else
+		return Future.ofWork(fromBytes.bind(bytes, rawAlpha, false));
+		#end
 	}
 
 	/**
-		Creates a new BitmapData from a file path or web address asynchronously. The file
+		Creates a new BitmapData from a file path asynchronously. The file
 		load and image decoding will occur in the background.
 		Progress, completion and error callbacks will be dispatched in the current
 		thread using callbacks attached to a returned Future object.
 
-		@param	path	A local file path or web address containing an image
+		@param	path	A local file path
 		@returns	A Future BitmapData
 	**/
 	public static function loadFromFile(path:String):Future<BitmapData>
 	{
+		#if (js && html5)
 		return Image.loadFromFile(path).then(function(image)
 		{
 			return Future.withValue(BitmapData.fromImage(image));
 		});
+		#else
+		return Future.ofWork(fromFile.bind(path, false));
+		#end
 	}
 
 	/**

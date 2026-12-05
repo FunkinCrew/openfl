@@ -331,21 +331,25 @@ class Sound extends EventDispatcher
 	}
 
 	/**
-		Creates a new Sound from a file path or web address asynchronously. The file
+		Creates a new Sound from a file path asynchronously. The file
 		load will occur in the background.
 
 		Progress, completion and error callbacks will be dispatched in the current
 		thread using callbacks attached to a returned Future object.
 
-		@param	path	A local file path or web address containing a sound
+		@param	path	A local file path
 		@returns	A Future Sound
 	**/
 	public static function loadFromFile(path:String):Future<Sound>
 	{
+		#if (js && html5)
 		return AudioBuffer.loadFromFile(path).then(function(audioBuffer)
 		{
 			return Future.withValue(fromAudioBuffer(audioBuffer));
 		});
+		#else
+		return Future.ofWork(fromFile.bind(path));
+		#end
 	}
 
 	/**

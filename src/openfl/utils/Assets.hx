@@ -206,7 +206,11 @@ class Assets
 
 		if (image != null)
 		{
-			var bitmapData = BitmapData.fromImage(image, true, (allowHardwareTextures && Assets.allowHardwareTextures));
+			var hardware = (allowHardwareTextures && Assets.allowHardwareTextures);
+
+			var bitmapData = BitmapData.fromImage(image, true, hardware);
+
+			bitmapData.getTexture(Lib.current.stage.context3D);
 
 			bitmapData.__asset = true;
 
@@ -401,10 +405,14 @@ class Assets
 	public static function getMusic(id:String, useCache:Bool = true):Sound
 	{
 		#if lime_miniaudio
-		// var buffer = AudioBuffer.fromFile(LimeAssets.getPath(id), true);
 		var buffer = AudioBuffer.fromBytes(LimeAssets.getBytes(id), true);
 
-		return buffer != null ? Sound.fromAudioBuffer(buffer) : null;
+		if (buffer != null)
+		{
+			return Sound.fromAudioBuffer(buffer);
+		}
+
+		return null;
 		#else
 		return getSound(id, useCache);
 		#end
@@ -571,7 +579,40 @@ class Assets
 			{
 				if (Lib.current.stage.context3D.isASTCSupported())
 				{
-					LimeAssets.loadBytes(textureID).onComplete(function(bytes)
+					#if lime_bgfx
+					var work = Future.ofWork(function():BitmapData
+					{
+						var bytes = LimeAssets.getBytes(textureID);
+
+						var texture = Lib.current.stage.context3D.createASTCTexture(bytes);
+
+						return BitmapData.fromTexture(texture, false);
+					});
+
+					work.onComplete(function(bitmapData:BitmapData):Void
+					{
+						if (bitmapData != null)
+						{
+							if (useCache && cache.enabled)
+							{
+								cache.setBitmapData(id, bitmapData);
+							}
+
+							promise.complete(bitmapData);
+						}
+						else
+						{
+							promise.error("[Assets] Could not load Image \"" + textureID + "\"");
+						}
+					});
+
+					work.onError(promise.error);
+
+					work.onProgress(promise.progress);
+					#else
+					var future = LimeAssets.loadBytes(textureID);
+
+					future.onComplete(function(bytes)
 					{
 						if (bytes != null)
 						{
@@ -588,7 +629,12 @@ class Assets
 						{
 							promise.error("[Assets] Could not load Image \"" + textureID + "\"");
 						}
-					}).onError(promise.error).onProgress(promise.progress);
+					});
+
+					future.onError(promise.error);
+
+					future.onProgress(promise.progress);
+					#end
 
 					return promise.future;
 				}
@@ -608,7 +654,40 @@ class Assets
 			{
 				if (Lib.current.stage.context3D.isS3TCSupported())
 				{
-					LimeAssets.loadBytes(textureID).onComplete(function(bytes)
+					#if lime_bgfx
+					var work = Future.ofWork(function():BitmapData
+					{
+						var bytes = LimeAssets.getBytes(textureID);
+
+						var texture = Lib.current.stage.context3D.createS3TCTexture(bytes);
+
+						return BitmapData.fromTexture(texture, false);
+					});
+
+					work.onComplete(function(bitmapData:BitmapData):Void
+					{
+						if (bitmapData != null)
+						{
+							if (useCache && cache.enabled)
+							{
+								cache.setBitmapData(id, bitmapData);
+							}
+
+							promise.complete(bitmapData);
+						}
+						else
+						{
+							promise.error("[Assets] Could not load Image \"" + textureID + "\"");
+						}
+					});
+
+					work.onError(promise.error);
+
+					work.onProgress(promise.progress);
+					#else
+					var future = LimeAssets.loadBytes(textureID);
+
+					future.onComplete(function(bytes)
 					{
 						if (bytes != null)
 						{
@@ -625,7 +704,12 @@ class Assets
 						{
 							promise.error("[Assets] Could not load Image \"" + textureID + "\"");
 						}
-					}).onError(promise.error).onProgress(promise.progress);
+					});
+
+					future.onError(promise.error);
+
+					future.onProgress(promise.progress);
+					#end
 
 					return promise.future;
 				}
@@ -640,11 +724,18 @@ class Assets
 			}
 		}
 
-		LimeAssets.loadImage(id, false).onComplete(function(image)
+		#if (js && html5)
+		var future = LimeAssets.loadImage(id, false);
+
+		future.onComplete(function(image)
 		{
 			if (image != null)
 			{
-				var bitmapData = BitmapData.fromImage(image, true, (allowHardwareTextures && Assets.allowHardwareTextures));
+				var hardware = (allowHardwareTextures && Assets.allowHardwareTextures);
+
+				var bitmapData = BitmapData.fromImage(image, true, hardware);
+
+				bitmapData.getTexture(Lib.current.stage.context3D);
 
 				bitmapData.__asset = true;
 
@@ -659,7 +750,55 @@ class Assets
 			{
 				promise.error("[Assets] Could not load Image \"" + id + "\"");
 			}
-		}).onError(promise.error).onProgress(promise.progress);
+		});
+
+		future.onError(promise.error);
+
+		future.onProgress(promise.progress);
+		#else
+		var work = Future.ofWork(function():BitmapData
+		{
+			var image = LimeAssets.getImage(id, false);
+
+			if (image != null)
+			{
+				var hardware = (allowHardwareTextures && Assets.allowHardwareTextures);
+
+				var bitmapData = BitmapData.fromImage(image, true, hardware);
+
+				#if lime_bgfx
+				bitmapData.getTexture(Lib.current.stage.context3D);
+				#end
+
+				bitmapData.__asset = true;
+
+				return bitmapData;
+			}
+
+			return null;
+		});
+
+		work.onComplete(function(bitmapData:BitmapData):Void
+		{
+			if (bitmapData != null)
+			{
+				if (useCache && cache.enabled)
+				{
+					cache.setBitmapData(id, bitmapData);
+				}
+
+				promise.complete(bitmapData);
+			}
+			else
+			{
+				promise.error("[Assets] Could not load Image \"" + id + "\"");
+			}
+		});
+
+		work.onError(promise.error);
+
+		work.onProgress(promise.progress);
+		#end
 
 		return promise.future;
 	}
@@ -680,10 +819,13 @@ class Assets
 	{
 		var promise = new Promise<ByteArray>();
 
-		LimeAssets.loadBytes(id)
-			.onComplete(function(bytes) promise.complete(bytes))
-			.onProgress(function(progress, total) promise.progress(progress, total))
-			.onError(function(msg) promise.error(msg));
+		var future = LimeAssets.loadBytes(id);
+
+		future.onComplete(function(bytes) promise.complete(bytes));
+
+		future.onProgress(promise.progress);
+
+		future.onError(promise.error);
 
 		return promise.future;
 	}
@@ -713,22 +855,57 @@ class Assets
 			return promise.future;
 		}
 
-		LimeAssets.loadFont(id, false)
-			.onComplete(function(limeFont)
+		#if (js && html5)
+		var future = LimeAssets.loadFont(id, false);
+
+		future.onComplete(function(limeFont)
+		{
+			var font = new Font();
+
+			font.__fromLimeFont(limeFont);
+
+			if (useCache && cache.enabled)
+			{
+				cache.setFont(id, font);
+			}
+
+			promise.complete(font);
+		});
+
+		future.onError(promise.error);
+
+		future.onProgress(promise.progress);
+		#else
+		var work = Future.ofWork(function():Font
+		{
+			var limeFont = LimeAssets.getFont(id, false);
+
+			if (limeFont != null)
 			{
 				var font = new Font();
 
 				font.__fromLimeFont(limeFont);
 
-				if (useCache && cache.enabled)
-				{
-					cache.setFont(id, font);
-				}
+				return font;
+			}
 
-				promise.complete(font);
-			})
-			.onError(promise.error)
-			.onProgress(promise.progress);
+			return new Font();
+		});
+
+		work.onComplete(function(font:Font):Void
+		{
+			if (useCache && cache.enabled)
+			{
+				cache.setFont(id, font);
+			}
+
+			promise.complete(font);
+		});
+
+		work.onError(promise.error);
+
+		work.onProgress(promise.progress);
+		#end
 
 		return promise.future;
 	}
@@ -842,7 +1019,10 @@ class Assets
 			}
 		}
 
-		LimeAssets.loadAudioBuffer(id, false).onComplete(function(buffer)
+		#if (js && html5)
+		var future = LimeAssets.loadAudioBuffer(id, false);
+
+		future.onComplete(function(buffer)
 		{
 			if (buffer != null)
 			{
@@ -859,7 +1039,45 @@ class Assets
 			{
 				promise.error("[Assets] Could not load Sound \"" + id + "\"");
 			}
-		}).onError(promise.error).onProgress(promise.progress);
+		});
+
+		future.onError(promise.error);
+
+		future.onProgress(promise.progress);
+		#else
+		var work = Future.ofWork(function():Sound
+		{
+			var buffer = LimeAssets.getAudioBuffer(id, false);
+
+			if (buffer != null)
+			{
+				return Sound.fromAudioBuffer(buffer);
+			}
+
+			return null;
+		});
+
+		work.onComplete(function(sound:Sound):Void
+		{
+			if (sound != null)
+			{
+				if (useCache && cache.enabled)
+				{
+					cache.setSound(id, sound);
+				}
+
+				promise.complete(sound);
+			}
+			else
+			{
+				promise.error("[Assets] Could not load Sound \"" + id + "\"");
+			}
+		});
+
+		work.onError(promise.error);
+
+		work.onProgress(promise.progress);
+		#end
 
 		return promise.future;
 	}
@@ -879,7 +1097,11 @@ class Assets
 	**/
 	public static function loadMusic(id:String, useCache:Null<Bool> = true):Future<Sound>
 	{
-		return #if lime_miniaudio Future.withValue(getMusic(id, useCache)) #else loadSound(id, useCache) #end;
+		#if lime_miniaudio
+		return Future.ofWork(getMusic.bind(id, useCache));
+		#else
+		return loadSound(id, useCache);
+		#end
 	}
 
 	/**

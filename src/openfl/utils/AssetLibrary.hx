@@ -265,18 +265,26 @@ class AssetLibrary extends LimeAssetLibrary
 
 	public static function loadFromBytes(bytes:ByteArray, rootPath:String = null):Future<AssetLibrary>
 	{
+		#if (js && html5)
 		return AssetManifest.loadFromBytes(bytes, rootPath).then(function(manifest)
 		{
 			return loadFromManifest(manifest);
 		});
+		#else
+		return Future.ofWork(fromBytes.bind(bytes, rootPath));
+		#end
 	}
 
 	public static function loadFromFile(path:String, rootPath:String = null):Future<AssetLibrary>
 	{
+		#if (js && html5)
 		return AssetManifest.loadFromFile(path, rootPath).then(function(manifest)
 		{
 			return loadFromManifest(manifest);
 		});
+		#else
+		return Future.ofWork(fromFile.bind(path, rootPath));
+		#end
 	}
 
 	public static function loadFromManifest(manifest:AssetManifest):Future<AssetLibrary>

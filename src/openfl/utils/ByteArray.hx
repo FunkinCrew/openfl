@@ -363,29 +363,37 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	**/
 	public static function loadFromBytes(bytes:Bytes):Future<ByteArray>
 	{
+		#if (js && html5)
 		return LimeBytes.loadFromBytes(bytes).then(function(limeBytes:LimeBytes)
 		{
 			var byteArray:ByteArray = limeBytes;
 			return Future.withValue(byteArray);
 		});
+		#else
+		return Future.ofWork(fromBytes.bind(bytes));
+		#end
 	}
 
 	/**
-		Creates a new ByteArray from a file path or web address asynchronously. The file
+		Creates a new ByteArray from a file path asynchronously. The file
 		load will occur in the background.
 		Progress, completion and error callbacks will be dispatched in the current
 		thread using callbacks attached to a returned Future object.
 
-		@param	path	A local file path or web address
+		@param	path	A local file path
 		@returns	A Future ByteArray
 	**/
 	public static function loadFromFile(path:String):Future<ByteArray>
 	{
+		#if (js && html5)
 		return LimeBytes.loadFromFile(path).then(function(limeBytes:LimeBytes)
 		{
 			var byteArray:ByteArray = limeBytes;
 			return Future.withValue(byteArray);
 		});
+		#else
+		return Future.ofWork(fromFile.bind(path));
+		#end
 	}
 
 	/**

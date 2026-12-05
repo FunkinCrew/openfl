@@ -134,6 +134,7 @@ class Font extends LimeFont
 	**/
 	public static function loadFromBytes(bytes:ByteArray):Future<Font>
 	{
+		#if (js && html5)
 		return LimeFont.loadFromBytes(bytes).then(function(limeFont)
 		{
 			var font = new Font();
@@ -141,19 +142,23 @@ class Font extends LimeFont
 
 			return Future.withValue(font);
 		});
+		#else
+		return Future.ofWork(fromBytes.bind(bytes));
+		#end
 	}
 
 	/**
-		Creates a new Font from a file path or web address asynchronously. The file
+		Creates a new Font from a file path asynchronously. The file
 		load and font decoding will occur in the background.
 		Progress, completion and error callbacks will be dispatched in the current
 		thread using callbacks attached to a returned Future object.
 
-		@param	path	A local file path or web address containing a font
+		@param	path	A local file path
 		@returns	A Future Font
 	**/
 	public static function loadFromFile(path:String):Future<Font>
 	{
+		#if (js && html5)
 		return LimeFont.loadFromFile(path).then(function(limeFont)
 		{
 			var font = new Font();
@@ -161,6 +166,9 @@ class Font extends LimeFont
 
 			return Future.withValue(font);
 		});
+		#else
+		return Future.ofWork(fromFile.bind(path));
+		#end
 	}
 
 	/**
