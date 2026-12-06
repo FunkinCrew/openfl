@@ -35,6 +35,7 @@ import openfl.utils.ByteArray;
 	@:noCompletion private var __idbh:BGFXIndexBufferHandle;
 	@:noCompletion private var __lastFrameId:Int = -1;
 	@:noCompletion private var __transientData:ArrayBufferView;
+	@:noCompletion private var __transientHandle:BGFXTransientIndexBuffer;
 	@:noCompletion private var __transientDataLength:Int = -1;
 	@:noCompletion private var __skipTransient:Bool = false;
 	@:noCompletion private var __transientDynamic(get, never):Bool;
@@ -293,7 +294,8 @@ import openfl.utils.ByteArray;
 		if (indexCount <= 0) return false;
 		if (bgfx.getAvailTransientIndexBuffer(indexCount, false) < indexCount) return false;
 
-		var tib = bgfx.allocTransientIndexBuffer(indexCount, false);
+		var tib = bgfx.allocTransientIndexBuffer(indexCount, false, __transientHandle);
+		__transientHandle = tib;
 		tib.data = data;
 
 		__idbh = Transient(tib, __context.__frameId);

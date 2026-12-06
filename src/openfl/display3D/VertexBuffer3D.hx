@@ -70,6 +70,7 @@ class VertexBuffer3D
 	@:noCompletion private var __vbh:BGFXVertexBufferHandle;
 	@:noCompletion private var __vbLayout:BGFXVertexLayoutData;
 	@:noCompletion private var __transientData:ArrayBufferView;
+	@:noCompletion private var __transientHandle:BGFXTransientVertexBuffer;
 	@:noCompletion private var __transientDataLength:Int = -1;
 	@:noCompletion private var __skipTransient:Bool = false;
 	@:noCompletion private var __transientDynamic(get, never):Bool;
@@ -518,7 +519,8 @@ class VertexBuffer3D
 		if (vertexCount <= 0) return false;
 		if (bgfx.getAvailTransientVertexBuffer(vertexCount, layout) < vertexCount) return false;
 
-		var tvb = bgfx.allocTransientVertexBuffer(vertexCount, layout);
+		var tvb = bgfx.allocTransientVertexBuffer(vertexCount, layout, __transientHandle);
+		__transientHandle = tvb;
 		tvb.data = data;
 
 		__vbh = Transient(tvb, __context.__frameId);
