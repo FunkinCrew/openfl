@@ -108,6 +108,7 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 	@:noCompletion private var __presentIndexBuffer:IndexBuffer3D;
 	@:noCompletion private var __presenting:Bool = false;
 	@:noCompletion private var __flushingFrame:Bool = false;
+	@:noCompletion private var __awaitForPresent:Bool = false;
 	@:noCompletion private var __copyProgram:Program3D;
 	@:noCompletion private var __copyVertexBuffer:BGFXVertexBuffer;
 	@:noCompletion private var __copyScale:Float32Array = new Float32Array(4);
@@ -787,6 +788,12 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 			__presentBackBuffer();
 			__endFrame(bgfx.FRAME_NONE);
 
+			if (__awaitForPresent)
+			{
+				__awaitForPresent = false;
+				__endFrame(bgfx.FRAME_FLUSH);
+			}
+
 			__setViewId(0);
 			bgfx.setViewClear(0, 0, 0, 1.0, 0);
 
@@ -801,6 +808,11 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 		}
 
 		parent.__present = true;
+	}
+
+	public function awaitForPresent():Void
+	{
+		__awaitForPresent = true;
 	}
 
 	public function setBlendFactors(sourceFactor:Context3DBlendFactor, destinationFactor:Context3DBlendFactor):Void

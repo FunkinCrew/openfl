@@ -401,6 +401,9 @@ class Context3D extends EventDispatcher
 	public function present():Void
 		__backend.present();
 
+	public function awaitForPresent():Void
+		__backend.awaitForPresent();
+
 	/**
 		Frees all resources and internal storage associated with this Context3D.
 

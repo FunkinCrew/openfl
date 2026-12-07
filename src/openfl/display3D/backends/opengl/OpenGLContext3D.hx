@@ -603,6 +603,8 @@ class OpenGLContext3D implements openfl.display3D.IContext3D
 		parent.__present = true;
 	}
 
+	public function awaitForPresent():Void {}
+
 	public function setBlendFactors(sourceFactor:Context3DBlendFactor, destinationFactor:Context3DBlendFactor):Void
 	{
 		setBlendFactorsSeparate(sourceFactor, destinationFactor, sourceFactor, destinationFactor);
