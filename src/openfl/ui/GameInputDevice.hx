@@ -121,23 +121,25 @@ import openfl.utils.ByteArray;
 	/**
 		Start a rumble effect.
 	**/
-	public function rumble(lowFrequency:Float, highFrequency:Float, duration:Int):Void
+	public function rumble(lowFrequency:Float, highFrequency:Float, duration:Int):Bool
 	{
-		if (__gamepad != null)
-		{
-			__gamepad.rumble(lowFrequency, highFrequency, duration);
-		}
+		return __gamepad != null && __gamepad.rumble(lowFrequency, highFrequency, duration);
+	}
+
+	/**
+		Start a trigger rumble effect.
+	**/
+	public function rumbleTriggers(lowFrequency:Float, highFrequency:Float, duration:Int):Bool
+	{
+		return __gamepad != null && __gamepad.rumbleTriggers(lowFrequency, highFrequency, duration);
 	}
 
 	/**
 		Update the LED color.
 	**/
-	public function setLED(red:Int, green:Int, blue:Int):Void
+	public function setLED(red:Int, green:Int, blue:Int):Bool
 	{
-		if (__gamepad != null)
-		{
-			__gamepad.setLED(red, green, blue);
-		}
+		return __gamepad != null && __gamepad.setLED(red, green, blue);
 	}
 
 	// Get & Set Methods
