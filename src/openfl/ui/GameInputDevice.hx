@@ -119,6 +119,14 @@ import openfl.utils.ByteArray;
 	}
 
 	/**
+		Returns whether the gamepad supports rumble.
+	**/
+	public function hasRumble():Bool
+	{
+		return __gamepad != null && __gamepad.hasRumble();
+	}
+
+	/**
 		Start a rumble effect.
 	**/
 	public function rumble(lowFrequency:Float, highFrequency:Float, duration:Int):Bool
@@ -127,11 +135,27 @@ import openfl.utils.ByteArray;
 	}
 
 	/**
+		Returns whether the gamepad supports trigger rumble.
+	**/
+	public function hasRumbleTriggers():Bool
+	{
+		return __gamepad != null && __gamepad.hasRumbleTriggers();
+	}
+
+	/**
 		Start a trigger rumble effect.
 	**/
 	public function rumbleTriggers(lowFrequency:Float, highFrequency:Float, duration:Int):Bool
 	{
 		return __gamepad != null && __gamepad.rumbleTriggers(lowFrequency, highFrequency, duration);
+	}
+
+	/**
+		Returns whether the gamepad has a controllable LED.
+	**/
+	public function hasLED():Bool
+	{
+		return __gamepad != null && __gamepad.hasLED();
 	}
 
 	/**
