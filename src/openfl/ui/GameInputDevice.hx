@@ -151,15 +151,23 @@ import openfl.utils.ByteArray;
 	}
 
 	/**
-		Returns whether the gamepad has a controllable LED.
+		Returns whether the gamepad has an LED that has adjustable color.
 	**/
-	public function hasLED():Bool
+	public function hasRGBLED():Bool
 	{
-		return __gamepad != null && __gamepad.hasLED();
+		return __gamepad != null && __gamepad.hasRGBLED();
 	}
 
 	/**
-		Update the LED color.
+		Returns whether the gamepad has an LED that has adjustable brightness.
+	**/
+	public function hasMonoLED():Bool
+	{
+		return __gamepad != null && __gamepad.hasMonoLED();
+	}
+
+	/**
+		Update the LED color or brightness.
 	**/
 	public function setLED(red:Int, green:Int, blue:Int):Bool
 	{
