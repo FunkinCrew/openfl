@@ -109,8 +109,8 @@ class ShaderCache
 		#if sys
 		if (!enabled) return false;
 
-		var path = __getPath(key);
-		var samplersPath = __getPath(key, "samplers");
+		var path = getCachePath(key);
+		var samplersPath = getCachePath(key, "samplers");
 		if (path == null || samplersPath == null) return false;
 
 		try
@@ -136,7 +136,7 @@ class ShaderCache
 		#if sys
 		if (!enabled) return null;
 
-		var path = __getPath(key);
+		var path = getCachePath(key);
 		if (path == null) return null;
 
 		try
@@ -171,7 +171,7 @@ class ShaderCache
 		#if sys
 		if (!enabled) return null;
 
-		var path = __getPath(key, "samplers");
+		var path = getCachePath(key, "samplers");
 		if (path == null) return null;
 
 		try
@@ -207,8 +207,8 @@ class ShaderCache
 		#if sys
 		if (!enabled || bytes == null || bytes.length == 0) return;
 
-		var path = __getPath(key);
-		var samplersPath = __getPath(key, "samplers");
+		var path = getCachePath(key);
+		var samplersPath = getCachePath(key, "samplers");
 		if (path == null || samplersPath == null) return;
 
 		try
@@ -223,7 +223,7 @@ class ShaderCache
 		#end
 	}
 
-	@:noCompletion private static function __getPath(key:String, extension:String = "bin"):Null<String>
+	public static dynamic function getCachePath(key:String, extension:String = "bin"):Null<String>
 	{
 		#if sys
 		if (__directory == null)
