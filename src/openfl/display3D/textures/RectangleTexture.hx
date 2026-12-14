@@ -20,13 +20,15 @@ import openfl.utils.ByteArray;
 @:access(openfl.display.Stage)
 @:final class RectangleTexture extends TextureBase
 {
-	@:noCompletion private function new(context:Context3D, width:Int, height:Int, format:String, optimizeForRenderToTexture:Bool)
+	@:noCompletion private function new(context:Context3D, width:Int, height:Int, format:String, optimizeForRenderToTexture:Bool,
+			?optimizeForBackbuffer:Bool = false)
 	{
 		super(context, format);
 
 		__width = width;
 		__height = height;
 		__optimizeForRenderToTexture = optimizeForRenderToTexture;
+		__optimizeForBackbuffer = optimizeForBackbuffer;
 
 		if (!__context.isBGFX) __textureTarget = __context.gl.TEXTURE_2D;
 

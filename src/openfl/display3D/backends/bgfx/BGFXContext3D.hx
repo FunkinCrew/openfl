@@ -405,8 +405,8 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 				if (__backBufferTexture != null) __backBufferTexture.dispose();
 				if (__frontBufferTexture != null) __frontBufferTexture.dispose();
 
-				__backBufferTexture = createRectangleTexture(width, height, RGBA, true);
-				__frontBufferTexture = createRectangleTexture(width, height, RGBA, true);
+				__backBufferTexture = new RectangleTexture(parent, width, height, Context3DTextureFormat.RGBA, true, true);
+				__frontBufferTexture = new RectangleTexture(parent, width, height, Context3DTextureFormat.RGBA, true, true);
 
 				if (__stage3D.__vertexBuffer == null)
 				{
@@ -1059,6 +1059,20 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 		return __drawCopy(dst, src, width, height);
 	}
 
+	@:noCompletion public function __clearRenderTarget(framebuffer:BGFXFrameBuffer, width:Int, height:Int):Void
+	{
+		var clearView = __getFreeViewID();
+		bgfx.setViewMode(clearView, BGFXViewMode.SEQUENTIAL);
+		bgfx.setViewFrameBuffer(clearView, framebuffer);
+		bgfx.setViewRect(clearView, 0, 0, width, height);
+		bgfx.setViewClear(clearView, bgfx.CLEAR_COLOR, 0, 1.0, 0);
+		bgfx.touch(clearView);
+
+		BGFXUniformCache.reset();
+		setTextures.resize(0);
+		__submitProgramUniforms();
+	}
+
 	@:noCompletion public function __copyRenderTarget(target:TextureBase, width:Int, height:Int):Bool
 	{
 		return __drawCopy(target, parent.__state.renderToTexture != null ? parent.__state.renderToTexture : __backBufferTexture, width, height);
@@ -1191,7 +1205,7 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 
 		if (__backBufferTexture != null) __backBufferTexture.dispose();
 
-		__backBufferTexture = createRectangleTexture(scaledWidth, scaledHeight, RGBA, true);
+		__backBufferTexture = new RectangleTexture(parent, scaledWidth, scaledHeight, Context3DTextureFormat.RGBA, true, true);
 
 		parent.__state.__primaryBGFXFramebuffer = __backBufferTexture.__getFramebuffer(parent.__state.backBufferEnableDepthAndStencil, __backBufferAntiAlias,
 			0);
