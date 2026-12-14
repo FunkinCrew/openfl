@@ -122,6 +122,11 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 	@:noCompletion private var __scaledBackBufferWidth(get, never):Int;
 	@:noCompletion private var __scaledBackBufferHeight(get, never):Int;
 
+	@:noCompletion public var __totalPendingDestroySize:Int = 0;
+
+	// Around almost 128MB is the queue limit
+	@:noCompletion private static inline var MAX_TOTAL_PENDING_DESTROY_SIZE:Int = 128 * 1024 * 1024;
+
 	// Def gotta move these to a shader class but so lazy to do dat
 	@:noCompletion private static inline var PRESENT_VERTEX_SOURCE:String = "
 		attribute vec4 openfl_Position;
@@ -334,7 +339,8 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 		// Workaround for if we ran out of views.
 		// Store the current frame's work in our back buffer texture, not the screen.
 		// The views are now reset so we continue the other half and slap it ontop of out backbuffer texture then onto screen.
-		if (__nextViewId >= __maxViews - 1 && !__flushingFrame) __flushFrame();
+		if ((__nextViewId >= __maxViews - 1 || __totalPendingDestroySize >= MAX_TOTAL_PENDING_DESTROY_SIZE)
+			&& !__flushingFrame) __flushFrame();
 
 		return __nextViewId++;
 	}
@@ -360,6 +366,7 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 	@:noCompletion private function __endFrame(flags:Int):Void
 	{
 		bgfx.frame(flags);
+		__totalPendingDestroySize = 0;
 
 		BGFXUniformCache.reset();
 		setTextures.resize(0);

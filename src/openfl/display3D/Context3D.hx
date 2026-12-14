@@ -1433,6 +1433,13 @@ class Context3D extends EventDispatcher
 		cast(__backend, openfl.display3D.backends.bgfx.BGFXContext3D).__clearRenderTarget(framebuffer, width, height);
 	}
 
+	@:noCompletion public function __queueTextureDestroy(size:Int):Void
+	{
+		if (!isBGFX) return;
+
+		cast(__backend, openfl.display3D.backends.bgfx.BGFXContext3D).__totalPendingDestroySize += size;
+	}
+
 	@:noCompletion public function __copyRenderTarget(target:TextureBase, width:Int, height:Int):Bool
 	{
 		if (target == null || width <= 0 || height <= 0) return false;

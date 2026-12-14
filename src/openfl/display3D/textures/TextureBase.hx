@@ -176,6 +176,8 @@ class TextureBase extends EventDispatcher
 			{
 				bgfx.destroyTexture(__textureID);
 				__textureID = null;
+				// This is only accurate for RGBA textures but it works
+				__context.__queueTextureDestroy(__width * __height * 4);
 			}
 		}
 		else
@@ -610,7 +612,8 @@ class TextureBase extends EventDispatcher
 				__bgfxNeedsClear = data == null && isRenderTarget && !__optimizeForBackbuffer;
 
 				__textureID = bgfx.createTexture2D(width, height, false, 1, format, __textureFlags,
-					data != null ? bgfx.copy(data) : (isRenderTarget && !__bgfxNeedsClear ? __createBlankTexture(width, height, format) : null));
+					data != null ? bgfx.copy(data) : (isRenderTarget
+						&& !__bgfxNeedsClear ? __createBlankTexture(width, height, format) : null));
 
 				__memoryWidth = width;
 				__memoryHeight = height;
