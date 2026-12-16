@@ -2,7 +2,6 @@ package openfl.sensors;
 
 import haxe.Timer;
 import lime.system.Sensor;
-import lime.system.SensorType;
 import openfl.errors.ArgumentError;
 import openfl.events.DeviceRotationEvent;
 import openfl.events.EventDispatcher;
@@ -86,7 +85,7 @@ class DeviceRotation extends EventDispatcher
 	{
 		if (!initialized)
 		{
-			var sensors = Sensor.getSensors(SensorType.GYROSCOPE);
+			var sensors = Sensor.getSensors(GYRO);
 
 			if (sensors.length > 0)
 			{

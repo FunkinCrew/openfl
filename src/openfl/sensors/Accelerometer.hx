@@ -2,7 +2,6 @@ package openfl.sensors;
 
 import haxe.Timer;
 import lime.system.Sensor;
-import lime.system.SensorType;
 import openfl.errors.ArgumentError;
 import openfl.events.AccelerometerEvent;
 import openfl.events.EventDispatcher;
@@ -114,7 +113,7 @@ class Accelerometer extends EventDispatcher
 	{
 		if (!initialized)
 		{
-			var sensors = Sensor.getSensors(SensorType.ACCELEROMETER);
+			var sensors = Sensor.getSensors(ACCEL);
 
 			if (sensors.length > 0)
 			{
