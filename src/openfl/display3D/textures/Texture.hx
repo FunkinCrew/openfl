@@ -174,7 +174,7 @@ import openfl.utils.ByteArray;
 	**/
 	public function uploadFromByteArray(data:ByteArray, byteArrayOffset:UInt, miplevel:UInt = 0):Void
 	{
-		#if (js && !display)
+		#if js
 		if (!__context.isBGFX && byteArrayOffset == 0)
 		{
 			uploadFromTypedArray(@:privateAccess (data : ByteArrayData).b, miplevel);

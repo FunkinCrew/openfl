@@ -91,7 +91,7 @@ import openfl.display3D.Program3D.BGFXUniformData;
 **/
 @:access(openfl.display3D.Context3D)
 @:access(openfl.display3D.VertexBuffer3D)
-#if (!js && !display)
+#if !js
 @:generic
 #end
 @:final class ShaderParameter<T> /*implements Dynamic*/

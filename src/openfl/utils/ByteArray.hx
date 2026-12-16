@@ -125,12 +125,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	**/
 	public inline function new(length:Int = 0):Void
 	{
-		#if display
-		this = new ByteArrayData();
-		this.length = length;
-		#else
 		this = new ByteArrayData(length);
-		#end
 	}
 
 	/**
@@ -238,9 +233,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		if (buffer == null) return null;
 
-		#if display
-		return null;
-		#elseif js
+		#if js
 		return ByteArrayData.fromBytes(Bytes.ofData(buffer));
 		#else
 		return ByteArrayData.fromBytes((buffer : Bytes));
@@ -257,9 +250,6 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		if (bytes == null) return null;
 
-		#if display
-		return null;
-		#else
 		if ((bytes is ByteArrayData))
 		{
 			return cast bytes;
@@ -268,7 +258,6 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 		{
 			return ByteArrayData.fromBytes(bytes);
 		}
-		#end
 	}
 
 	/**
@@ -281,11 +270,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	{
 		if (bytesData == null) return null;
 
-		#if display
-		return null;
-		#else
 		return ByteArrayData.fromBytes(Bytes.ofData(bytesData));
-		#end
 	}
 
 	/**
@@ -319,11 +304,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	@:arrayAccess @:noCompletion private inline function get(index:Int):Int
 	{
-		#if display
-		return 0;
-		#else
 		return this.get(index);
-		#end
 	}
 
 	/**
@@ -643,11 +624,10 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	@:arrayAccess @:noCompletion private inline function set(index:Int, value:Int):Int
 	{
-		#if display
-		#else
 		this.__resize(index + 1);
+
 		this.set(index, value);
-		#end
+
 		return value;
 	}
 
@@ -659,9 +639,7 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 	**/
 	@:to @:noCompletion public static function toArrayBuffer(byteArray:ByteArray):ArrayBuffer
 	{
-		#if display
-		return null;
-		#elseif js
+		#if js
 		return (byteArray : ByteArrayData).getData();
 		#else
 		return (byteArray : ByteArrayData);
@@ -670,49 +648,31 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	@:to @:noCompletion private static function toBytePointer(byteArray:ByteArray):BytePointer
 	{
-		#if !display
 		__bytePointer.set((byteArray : ByteArrayData), byteArray.position);
-		#end
 		return __bytePointer;
 	}
 
-	#if (sys || display)
+	#if sys
 	@:to @:noCompletion private static function toDataPointer(byteArray:ByteArray):DataPointer
 	{
-		#if !display
 		__bytePointer.set((byteArray : ByteArrayData), byteArray.position);
-		#end
 		return __bytePointer;
 	}
 	#end
 
 	@:to @:noCompletion private static function toBytes(byteArray:ByteArray):Bytes
 	{
-		#if display
-		return null;
-		#else
 		return (byteArray : ByteArrayData);
-		#end
 	}
 
-	#if !display
 	@:to @:noCompletion private static function toBytesData(byteArray:ByteArray):BytesData
 	{
-		#if display
-		return null;
-		#else
 		return (byteArray : ByteArrayData).getData();
-		#end
 	}
-	#end
 
 	@:to @:noCompletion private static function toLimeBytes(byteArray:ByteArray):LimeBytes
 	{
-		#if display
-		return null;
-		#else
 		return (byteArray : ByteArrayData);
-		#end
 	}
 
 	/**
@@ -993,25 +953,22 @@ abstract ByteArray(ByteArrayData) from ByteArrayData to ByteArrayData
 
 	@:noCompletion private function get_length():UInt
 	{
-		#if display
-		return 0;
-		#else
 		return this == null ? 0 : this.length;
-		#end
 	}
 
 	@:noCompletion private function set_length(value:Int):UInt
 	{
-		#if display
-		#else
 		if (value >= 0)
 		{
 			this.__resize(value);
-			if (value < this.position) this.position = value;
+
+			if (value < this.position)
+			{
+				this.position = value;
+			}
 		}
 
 		this.length = value;
-		#end
 
 		return value;
 	}

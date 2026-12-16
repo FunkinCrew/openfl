@@ -145,7 +145,7 @@ class URLLoader extends EventDispatcher
 	**/
 	public var dataFormat:URLLoaderDataFormat;
 
-	@:noCompletion private var __httpRequest:#if (display || macro || doc_gen) Dynamic #else _IHTTPRequest #end; // TODO: Better (non-private) solution
+	@:noCompletion private var __httpRequest:#if (macro || doc_gen) Dynamic #else _IHTTPRequest #end; // TODO: Better (non-private) solution
 
 	/**
 		Creates a URLLoader object.
@@ -371,7 +371,7 @@ class URLLoader extends EventDispatcher
 		responseStatusEvent.responseURL = __httpRequest.uri;
 
 		var headers = new Array<URLRequestHeader>();
-		#if (!display && !macro && !doc_gen)
+		#if (!macro && !doc_gen)
 		if (__httpRequest.enableResponseHeaders && __httpRequest.responseHeaders != null)
 		{
 			for (header in __httpRequest.responseHeaders)
@@ -390,7 +390,7 @@ class URLLoader extends EventDispatcher
 		dispatchEvent(statusEvent);
 	}
 
-	@:noCompletion private function __prepareRequest(httpRequest:#if (display || macro || doc_gen) Dynamic #else _IHTTPRequest #end, request:URLRequest):Void
+	@:noCompletion private function __prepareRequest(httpRequest:#if (macro || doc_gen) Dynamic #else _IHTTPRequest #end, request:URLRequest):Void
 	{
 		__httpRequest = httpRequest;
 		__httpRequest.uri = request.url;

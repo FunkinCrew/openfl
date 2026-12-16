@@ -186,9 +186,7 @@ class ApplicationMain
 			}
 			catch (e:Dynamic)
 			{
-				#if !display
 				stage.__handleError(e);
-				#end
 			}
 		}
 		else
