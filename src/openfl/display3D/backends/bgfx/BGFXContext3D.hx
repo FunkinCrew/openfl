@@ -366,6 +366,7 @@ class BGFXContext3D implements openfl.display3D.IContext3D
 	@:noCompletion private function __endFrame(flags:Int):Void
 	{
 		bgfx.frame(flags);
+		bgfx.discard(bgfx.DISCARD_BINDINGS);
 		__totalPendingDestroySize = 0;
 
 		BGFXUniformCache.reset();
